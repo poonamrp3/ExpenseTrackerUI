@@ -7,33 +7,50 @@ const amount = ref('');
 const description = ref('');
 const categoryId = ref(1);
 
-const loadData = async () => {
-  expenses.value = await api.getExpenses();
+const loadData = async (catId = null) => {
+  try {
+    // If catId is passed, we filter, otherwise get all
+    const data = await api.getExpenses(catId);
+    console.log("Data received from API:", data); // Check your browser console!
+    expenses.value = data;
+  } catch (error) {
+    console.error("Failed to load data:", error);
+  }
 };
 
 const handleSubmit = async () => {
-  await api.createExpense({
-    amount: parseFloat(amount.value),
-    description: description.value,
-    categoryId: parseInt(categoryId.value),
-    date: new Date().toISOString()
-  });
+  if (!amount.value || !description.value) return;
   
-  // Reset form and reload
-  amount.value = '';
-  description.value = '';
-  await loadData();
+  try {
+    await api.createExpense({
+      amount: parseFloat(amount.value),
+      description: description.value,
+      categoryId: parseInt(categoryId.value),
+      date: new Date().toISOString()
+    });
+    
+    // Reset form
+    amount.value = '';
+    description.value = '';
+    // Reload the list to show the new item
+    await loadData();
+  } catch (error) {
+    console.error("Failed to add expense:", error);
+  }
+};
+
+const handleFilter = (id) => {
+  // Use our loadData function with the ID
+  loadData(id || null);
 };
 
 const total = computed(() => {
-  return expenses.value.reduce((sum, item) => sum + item.amount, 0);
+  // Ensure we handle cases where 'amount' might be 'Amount' (PascalCase)
+  return expenses.value.reduce((sum, item) => {
+    const val = item.amount || item.Amount || 0;
+    return sum + val;
+  }, 0);
 });
-
-const handleFilter = async (catId) => {
-  const url = catId ? `http://localhost:5250/api/expenses?categoryId=${catId}` : `http://localhost:5250/api/expenses`;
-  const res = await fetch(url);
-  expenses.value = await res.json();
-};
 
 onMounted(loadData);
 </script>
@@ -74,9 +91,12 @@ onMounted(loadData);
       </thead>
       <tbody>
         <tr v-for="exp in expenses" :key="exp.id">
-          <td>{{ exp.date.split('T')[0] }}</td>
+          <td>{{ exp.date ? exp.date.split('T')[0] : 'N/A' }}</td>
+          
           <td>{{ exp.description }}</td>
+          
           <td>{{ exp.categoryName }}</td>
+          
           <td>₹{{ exp.amount }}</td>
         </tr>
       </tbody>
